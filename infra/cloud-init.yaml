@@ -1,0 +1,310 @@
+#cloud-config
+# Provisioning for the workshop VMs (Ubuntu 24.04), AI coding workshop 15 Dec 2026.
+# Placeholders (__ADMIN_USER__, __FQDN__, ...) are replaced by main.bicep.
+# Progress log on the VM: /var/log/workshop-setup.log
+# Finished marker:        /opt/workshop/READY
+
+ssh_pwauth: true
+package_update: true
+package_upgrade: false
+
+packages:
+  - build-essential
+  - git
+  - vim
+  - nano
+  - curl
+  - wget
+  - ca-certificates
+  - gnupg
+  - unzip
+  - zip
+  - jq
+  - tree
+  - htop
+  - tmux
+  - ripgrep
+  - fd-find
+  - net-tools
+  - python3
+  - python3-pip
+  - python3-venv
+  - python3-dev
+  - python-is-python3
+  - postgresql
+  - postgresql-contrib
+  - postgresql-client
+  # Claude Code / Codex sandbox on Linux
+  - bubblewrap
+  - socat
+  # kvm-ok (check for Docker Sandboxes)
+  - cpu-checker
+
+write_files:
+  - path: /opt/workshop/setup.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      # Runs once as root from cloud-init (runcmd). Safe to re-run.
+      set -euxo pipefail
+      exec > >(tee -a /var/log/workshop-setup.log) 2>&1
+
+      U="__ADMIN_USER__"
+      H="/home/$U"
+      export DEBIAN_FRONTEND=noninteractive
+      export HOME=/root   # cloud-init runcmd has no HOME; the code-server installer needs it
+      # Browser revision is version-specific: use the same @playwright/test version in projects
+      PLAYWRIGHT_VERSION="1.66.0"
+      # mitmproxy standalone binaries (for claude-via-mitmproxy.sh)
+      MITMPROXY_VERSION="12.3.1"
+      APT="apt-get -o DPkg::Lock::Timeout=600"
+
+      # No background apt runs on a one-day throwaway VM: they hold the dpkg lock
+      # (breaks apt during setup) and may restart services.
+      systemctl disable --now unattended-upgrades.service apt-daily.timer apt-daily-upgrade.timer || true
+
+      # --- GitHub CLI (official apt repo, no auth) ---
+      install -d -m 755 /etc/apt/keyrings
+      curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+        -o /etc/apt/keyrings/githubcli-archive-keyring.gpg
+      chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+      echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+        > /etc/apt/sources.list.d/github-cli.list
+
+      # --- Caddy (official apt repo) ---
+      curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
+        | gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+      curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt \
+        > /etc/apt/sources.list.d/caddy-stable.list
+      chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+
+      $APT update
+      $APT install -y gh caddy
+
+      # --- AppArmor: let bubblewrap create user namespaces (Claude Code sandbox) ---
+      # Ubuntu 24.04's stock profile bwrap-userns-restrict strips capabilities one namespace level
+      # too deep: every sandboxed command dies with "apply-seccomp: write /proc/self/setgroups ...
+      # Permission denied". Replace it with an unconfined profile for /usr/bin/bwrap.
+      # Both define a profile named 'bwrap'; the stock one loads later and wins unless disabled.
+      cat > /etc/apparmor.d/bwrap <<'AA'
+      abi <abi/4.0>,
+      include <tunables/global>
+
+      profile bwrap /usr/bin/bwrap flags=(unconfined) {
+        userns,
+        include if exists <local/bwrap>
+      }
+      AA
+      if [[ -f /etc/apparmor.d/bwrap-userns-restrict ]]; then
+        ln -sf /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/
+        apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict 2>/dev/null || true
+      fi
+      apparmor_parser -r /etc/apparmor.d/bwrap
+      sudo -u "$U" bwrap --ro-bind / / --proc /proc --dev /dev --unshare-net -- true \
+        && echo "bubblewrap: ok" || echo "WARNING: bubblewrap test failed"
+
+      # --- PostgreSQL: superuser role + DB for the admin user, reachable from the internet ---
+      # Connection string: postgres://$U:<pg password>@<host>:5432/$U
+      PGPW="__PG_PASSWORD__"
+      systemctl enable --now postgresql
+      sudo -u postgres psql -v ON_ERROR_STOP=1 <<SQL
+      DO \$\$
+      BEGIN
+        IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$U') THEN
+          CREATE ROLE "$U" LOGIN SUPERUSER CREATEDB;
+        END IF;
+      END
+      \$\$;
+      ALTER ROLE "$U" PASSWORD '$PGPW';
+      SQL
+      sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='$U'" | grep -q 1 \
+        || sudo -u postgres createdb -O "$U" "$U"
+      PGDIR=$(ls -d /etc/postgresql/*/main | sort -V | tail -1)
+      echo "listen_addresses = '*'" > "$PGDIR/conf.d/workshop.conf"
+      grep -q 'workshop: remote access' "$PGDIR/pg_hba.conf" || cat >> "$PGDIR/pg_hba.conf" <<HBA
+      # workshop: remote access with password
+      host    all    all    0.0.0.0/0    scram-sha-256
+      host    all    all    ::/0         scram-sha-256
+      HBA
+      systemctl restart postgresql
+      # ~/.pgpass so psql works without typing the password
+      echo "*:5432:*:$U:$PGPW" > "$H/.pgpass"
+      chown "$U:$U" "$H/.pgpass"
+      chmod 600 "$H/.pgpass"
+
+      # --- code-server (VS Code in the browser incl. terminal), behind Caddy on 443 ---
+      # Fallback for attendees whose network blocks SSH. URL: https://__FQDN__ (password = SSH password)
+      # code-server listens on localhost only; Caddy gets a Let's Encrypt cert via TLS-ALPN
+      # (port 443 only, so ports 80/8080 stay free for experiments).
+      curl -fsSL https://code-server.dev/install.sh | sh
+      install -d -o "$U" -g "$U" "$H/.config" "$H/.config/code-server"
+      cat > "$H/.config/code-server/config.yaml" <<CFG
+      bind-addr: 127.0.0.1:13337
+      auth: password
+      password: "__CODE_PASSWORD__"
+      cert: false
+      CFG
+      chown "$U:$U" "$H/.config/code-server/config.yaml"
+      chmod 600 "$H/.config/code-server/config.yaml"
+
+      cat > /etc/caddy/Caddyfile <<'CADDY'
+      {
+        auto_https disable_redirects
+      }
+      (le) {
+        tls {
+          issuer acme {
+            disable_http_challenge
+          }
+        }
+      }
+      https://__FQDN__ {
+        import le
+        reverse_proxy 127.0.0.1:13337
+      }
+      # Workshop app: https://__FQDN__:8443 -> app on localhost:3000 (same certificate)
+      https://__FQDN__:8443 {
+        import le
+        reverse_proxy 127.0.0.1:3000
+      }
+      # mitmweb UI of claude-via-mitmproxy.sh: https://__FQDN__:8081 -> 127.0.0.1:18081
+      https://__FQDN__:8081 {
+        import le
+        reverse_proxy 127.0.0.1:18081
+      }
+      CADDY
+      systemctl enable caddy
+      systemctl restart caddy
+      echo "__FQDN__" > /opt/workshop/fqdn
+
+      # --- mitmproxy (standalone binaries) + claude-via-mitmproxy.sh demo script ---
+      # The script starts mitmweb on 127.0.0.1:18080 (proxy) / :18081 (web UI); Caddy
+      # publishes the web UI at https://__FQDN__:8081 (protected by a random per-run token).
+      MITM_DIR="/opt/mitmproxy-$MITMPROXY_VERSION"
+      if [[ ! -x "$MITM_DIR/mitmweb" ]]; then
+        install -d "$MITM_DIR"
+        curl -fsSL "https://downloads.mitmproxy.org/$MITMPROXY_VERSION/mitmproxy-$MITMPROXY_VERSION-linux-x86_64.tar.gz" \
+          | tar xz -C "$MITM_DIR"
+      fi
+      for b in mitmproxy mitmdump mitmweb; do ln -sf "$MITM_DIR/$b" "/usr/local/bin/$b"; done
+      install -m 755 /opt/workshop/claude-via-mitmproxy.sh /usr/local/bin/claude-via-mitmproxy.sh
+
+      # --- User tooling: Node.js (nvm), agent CLIs, uv, Playwright browser, ~/workshop ---
+      cd /tmp
+      sudo -u "$U" -H bash /opt/workshop/setup-user.sh "$PLAYWRIGHT_VERSION"
+
+      # --- Global environment (PAM reads /etc/environment for SSH, VS Code Remote-SSH, sudo) ---
+      # Also covers non-login, non-interactive shells started over SSH and everything the agents
+      # spawn (hooks, Bash tool), so node/CLIs are found without sourcing ~/.bashrc.
+      NODE_BIN=$(sudo -u "$U" -H bash -c '. "$HOME/.nvm/nvm.sh" >/dev/null; dirname "$(nvm which default)"')
+      cat > /etc/environment <<ENVF
+      PATH="$H/.local/bin:$H/.opencode/bin:$NODE_BIN:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"
+      ENVF
+
+      # code-server (systemd, no PAM) gets the same environment, so its terminals find node/CLIs
+      install -d /etc/systemd/system/code-server@.service.d
+      cat > /etc/systemd/system/code-server@.service.d/workshop-env.conf <<'DROPIN'
+      [Service]
+      EnvironmentFile=/etc/environment
+      DROPIN
+
+      # --- Playwright system libraries for Chromium (needs root, uses the user's nvm Node) ---
+      PATH="$NODE_BIN:$PATH" npx -y "playwright@${PLAYWRIGHT_VERSION}" install-deps chromium
+
+      # --- Docker Sandboxes (sbx): microVMs via KVM, needs nested virtualization, no Docker Engine ---
+      # Nice-to-have, so a failure must not block the rest of the setup. Login: see handout.
+      # Runs before code-server starts, so that its terminals are already in the kvm group.
+      install_sbx() {
+        curl -fsSL https://get.docker.com -o /tmp/get-docker.sh \
+          && REPO_ONLY=1 sh /tmp/get-docker.sh \
+          && $APT install -y docker-sbx \
+          && usermod -aG kvm "$U" \
+          && kvm-ok
+      }
+      install_sbx || echo "WARNING: Docker Sandboxes (sbx) not usable, see output above"
+
+      systemctl daemon-reload
+      systemctl enable "code-server@$U"
+      systemctl restart "code-server@$U"
+
+      touch /opt/workshop/READY
+      echo "Workshop setup finished."
+
+  - path: /opt/workshop/setup-user.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      # Runs as the admin user (HOME set). No 'set -u': nvm.sh is not nounset-safe.
+      set -exo pipefail
+      cd "$HOME"
+      PLAYWRIGHT_VERSION="$1"
+      NVM_VERSION="v0.42.0"
+      NEXT_VERSION="16.5.1"
+      export NEXT_TELEMETRY_DISABLED=1
+
+      # Node.js LTS via nvm
+      curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/${NVM_VERSION}/install.sh" | bash
+      export NVM_DIR="$HOME/.nvm"
+      . "$NVM_DIR/nvm.sh"
+      nvm install --lts
+      nvm alias default 'lts/*'
+      node -v
+
+      # npm CLIs: Codex, GitHub Copilot CLI, pi (pi.dev; its docs recommend --ignore-scripts)
+      npm install -g @openai/codex @github/copilot
+      npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+      codex --version
+      copilot --version
+      pi --version
+
+      # Claude Code CLI (native installer) -> ~/.local/bin
+      curl -fsSL https://claude.ai/install.sh | bash
+      "$HOME/.local/bin/claude" --version
+
+      # opencode (official install script) -> ~/.opencode/bin; PATH is set below and in /etc/environment
+      curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path
+      "$HOME/.opencode/bin/opencode" --version
+
+      # uv (Python package/project manager, incl. uvx) -> ~/.local/bin
+      curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh
+      "$HOME/.local/bin/uv" --version
+
+      # Interactive shells (the same PATH is in /etc/environment for everything else)
+      if ! grep -q '# workshop-env' "$HOME/.bashrc"; then
+        cat >> "$HOME/.bashrc" <<'RC'
+      # workshop-env
+      export PATH="$HOME/.local/bin:$HOME/.opencode/bin:$PATH"
+      RC
+      fi
+
+      # Git defaults so that commits (also by agents) work out of the box
+      git config --global init.defaultBranch main
+      git config --global user.name >/dev/null || git config --global user.name "Workshop"
+      git config --global user.email >/dev/null || git config --global user.email "workshop@example.com"
+
+      # Playwright Chromium -> ~/.cache/ms-playwright (system libraries are installed by setup.sh as root)
+      npx -y "playwright@${PLAYWRIGHT_VERSION}" install chromium
+
+      # Empty Next.js app -> ~/workshop (TypeScript, Tailwind, Biome, App Router, src/), own git repo
+      if [[ ! -d "$HOME/workshop" ]]; then
+        npx -y "create-next-app@${NEXT_VERSION}" workshop --empty --ts --tailwind --biome --app --src-dir \
+          --import-alias '@/*' --use-npm --agents-md --no-agent-feedback --disable-git --yes </dev/null
+        cd "$HOME/workshop"
+        # The dev server is opened via https://<vm>.<region>.cloudapp.azure.com:8443 (Caddy -> localhost:3000);
+        # without this, 'next dev' blocks its own dev resources (HMR) for that origin.
+        sed -i 's|^const nextConfig: NextConfig = {$|&\n  // Workshop VM: opened via https://<host>:8443 (Caddy -> localhost:3000)\n  allowedDevOrigins: ["**.cloudapp.azure.com"],|' next.config.ts
+        grep -q allowedDevOrigins next.config.ts
+        git init -q -b main
+        git add -A
+        git commit -q -m "Empty Next.js app"
+        cd "$HOME"
+      fi
+
+  # files/claude-via-mitmproxy.sh, embedded by main.bicep (installed by setup.sh)
+  - path: /opt/workshop/claude-via-mitmproxy.sh
+    permissions: '0755'
+    encoding: b64
+    content: __MITM_SCRIPT_B64__
+
+runcmd:
+  - [bash, /opt/workshop/setup.sh]
