@@ -1,0 +1,9 @@
+{
+  "name": "validation-demo",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "start": "node packages/cli/src/main.ts"
+  }
+}

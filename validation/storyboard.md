@@ -2,11 +2,14 @@
 
 - Run everything on your workshop VM (SSH or `https://<host>`).
 - Copy the blocks from top to bottom. Each step builds on the steps before.
+- `bash` blocks: paste them into the terminal.
+- "Create the file ...": use the editor in the browser (`https://<host>`). Paste the content and save.
+- Only `format` errors after pasting? Run `npx biome check --write`.
 - Every step is the same: **add a rule → break it → read the error → undo**.
 
 | Step | Guideline in prose | Check with code |
 |---|---|---|
-| 0 | | Create the project |
+| 0 | | Starter code and walkthrough |
 | 1 | All rules in `AGENTS.md` | Nobody checks them |
 | 2 | "Handle missing values" | TypeScript, strict |
 | 3 | "Write clean code" | Biome, default rules |
@@ -18,148 +21,39 @@
 | 9 | | Short `AGENTS.md` |
 | 10 | "Run the checks before you finish" | Claude Code hooks |
 | 11 | | Let Claude try to break the rules |
+| 12 (optional) | "No import cycles", "No unused files" | dependency-cruiser |
 
 ---
 
-## 0. Create the project
-
-- Example: a library calculates late fees
-- Three small packages: `cli` → `app` → `domain`
-- No build step. Node runs TypeScript directly.
+## 0. Starter code
 
 ```bash
-mkdir -p ~/validation-demo && cd ~/validation-demo
+cd ~
+git clone https://github.com/rstropek/2026-12-15-ai-coding.git
+cp -r 2026-12-15-ai-coding/validation/starter ~/validation-demo
+cd ~/validation-demo
 git init
-mkdir -p packages/domain/src packages/app/src packages/cli/src
-echo "node_modules" > .gitignore
-
-cat > package.json <<'EOF'
-{
-  "name": "validation-demo",
-  "private": true,
-  "type": "module",
-  "workspaces": ["packages/*"],
-  "scripts": {
-    "start": "node packages/cli/src/main.ts"
-  }
-}
-EOF
-
-cat > packages/domain/package.json <<'EOF'
-{
-  "name": "@demo/domain",
-  "version": "1.0.0",
-  "private": true,
-  "type": "module",
-  "exports": "./src/index.ts"
-}
-EOF
-
-cat > packages/app/package.json <<'EOF'
-{
-  "name": "@demo/app",
-  "version": "1.0.0",
-  "private": true,
-  "type": "module",
-  "exports": "./src/index.ts",
-  "dependencies": { "@demo/domain": "1.0.0" }
-}
-EOF
-
-cat > packages/cli/package.json <<'EOF'
-{
-  "name": "@demo/cli",
-  "version": "1.0.0",
-  "private": true,
-  "type": "module",
-  "dependencies": { "@demo/app": "1.0.0", "@demo/domain": "1.0.0" }
-}
-EOF
-```
-
-**Domain:** pure logic
-
-```bash
-cat > packages/domain/src/loan.ts <<'EOF'
-export type Loan = {
-  title: string;
-  dueDate: Temporal.PlainDate;
-};
-EOF
-
-cat > packages/domain/src/fee.ts <<'EOF'
-import type { Loan } from "./loan.ts";
-
-const CENTS_PER_DAY = 50;
-const MAX_CENTS = 1000;
-
-export function calculateFee(loan: Loan, today: Temporal.PlainDate): number {
-  const daysLate = loan.dueDate.until(today).days;
-  return Math.min(Math.max(daysLate, 0) * CENTS_PER_DAY, MAX_CENTS);
-}
-EOF
-
-cat > packages/domain/src/index.ts <<'EOF'
-export { calculateFee } from "./fee.ts";
-export type { Loan } from "./loan.ts";
-EOF
-```
-
-**App:** the use case. **CLI:** reads the file and the clock
-
-```bash
-cat > packages/app/src/index.ts <<'EOF'
-import { calculateFee, type Loan } from "@demo/domain";
-
-export type OverdueLoan = { title: string; feeInCents: number };
-
-export function listOverdue(
-  loans: Loan[],
-  today: Temporal.PlainDate,
-): OverdueLoan[] {
-  return loans
-    .map((loan) => ({
-      title: loan.title,
-      feeInCents: calculateFee(loan, today),
-    }))
-    .filter((loan) => loan.feeInCents > 0);
-}
-EOF
-
-cat > packages/cli/loans.json <<'EOF'
-[
-  { "title": "Clean Code", "dueDate": "2026-12-01" },
-  { "title": "Refactoring", "dueDate": "2026-10-01" },
-  { "title": "Domain-Driven Design", "dueDate": "2099-01-01" }
-]
-EOF
-
-cat > packages/cli/src/main.ts <<'EOF'
-import { readFileSync } from "node:fs";
-import { listOverdue } from "@demo/app";
-
-type LoanRecord = { title: string; dueDate: string };
-
-const file = new URL("../loans.json", import.meta.url);
-const records: LoanRecord[] = JSON.parse(readFileSync(file, "utf8"));
-
-const loans = records.map((record) => ({
-  title: record.title,
-  dueDate: Temporal.PlainDate.from(record.dueDate),
-}));
-
-for (const loan of listOverdue(loans, Temporal.Now.plainDateISO())) {
-  console.log(`${loan.title}: ${(loan.feeInCents / 100).toFixed(2)} EUR`);
-}
-EOF
-```
-
-```bash
 npm install
 npm start
 ```
 
 - Result: two late books with a fee
+- Browser editor: **File → Open Folder** → `/home/dev/validation-demo`
+
+Code walkthrough:
+
+- Example: a library calculates late fees
+- Three small packages: `cli` → `app` → `domain`
+- No build step. Node runs TypeScript directly.
+- No checks yet. We add them step by step.
+
+| File | What to show |
+|---|---|
+| `package.json` | npm workspaces, only one script: `start` |
+| `packages/domain/src/loan.ts` | `Temporal.PlainDate`: a date without time |
+| `packages/domain/src/fee.ts` | Pure logic. `today` is a **parameter** |
+| `packages/app/src/index.ts` | The use case: list all late books |
+| `packages/cli/src/main.ts` | The only place that reads a file and the clock |
 
 ---
 
@@ -167,8 +61,9 @@ npm start
 
 The typical `AGENTS.md`:
 
-```bash
-cat > AGENTS.md <<'EOF'
+Create the file `AGENTS.md`:
+
+```markdown
 # Coding guidelines
 
 - Always handle missing values.
@@ -180,15 +75,23 @@ cat > AGENTS.md <<'EOF'
 - Do not add dependencies without asking.
 - Do not switch off compiler or linter rules.
 - Always run all checks before you finish.
-EOF
-echo "@AGENTS.md" > CLAUDE.md
+```
+
+Create the file `CLAUDE.md`:
+
+```markdown
+@AGENTS.md
+```
+
+```bash
 git add . && git commit -q -m "Project with rules in prose"
 ```
 
 Break three rules at once:
 
-```bash
-cat > packages/domain/src/fee.ts <<'EOF'
+Replace the content of `packages/domain/src/fee.ts` with:
+
+```ts
 import { appendFileSync } from "node:fs";
 import type { Loan } from "./loan.ts";
 
@@ -199,7 +102,9 @@ export function calculateFee(loan: Loan): number {
     appendFileSync("/tmp/fees.log", `${loan.title}\n`);
     return Math.min(Math.max(daysLate, 0) * 50, 1000);
 }
-EOF
+```
+
+```bash
 npm start
 ```
 
@@ -216,8 +121,11 @@ git restore packages
 
 ```bash
 npm install --save-dev --save-exact typescript@7.0.2 @types/node@26.6.12
+```
 
-cat > tsconfig.json <<'EOF'
+Create the file `tsconfig.json`:
+
+```json
 {
   "compilerOptions": {
     "target": "esnext",
@@ -236,8 +144,9 @@ cat > tsconfig.json <<'EOF'
   },
   "include": ["packages", "scripts", ".claude/hooks"]
 }
-EOF
+```
 
+```bash
 npm pkg set scripts.check:types="tsc"
 npm pkg set scripts.check="npm run check:types"
 npm run check
@@ -246,13 +155,16 @@ git add . && git commit -q -m "Add strict TypeScript"
 
 Break it:
 
-```bash
-cat >> packages/app/src/index.ts <<'EOF'
+Add this to the end of `packages/app/src/index.ts`:
+
+```ts
 
 export function firstTitle(loans: Loan[]): string {
   return loans[0].title;
 }
-EOF
+```
+
+```bash
 npm run check
 ```
 
@@ -271,16 +183,20 @@ git restore packages
 
 ```bash
 npm install --save-dev --save-exact @biomejs/biome@2.6.11
+```
 
-cat > biome.json <<'EOF'
+Create the file `biome.json`:
+
+```json
 {
   "files": {
     "includes": ["packages/**", "scripts/**", ".claude/**/*.ts"]
   },
   "formatter": { "indentStyle": "space" }
 }
-EOF
+```
 
+```bash
 npm pkg set scripts.check:biome="biome check --error-on-warnings"
 npm pkg set scripts.check="npm run check:types && npm run check:biome"
 npm run check
@@ -289,13 +205,16 @@ git add . && git commit -q -m "Add Biome"
 
 Break it:
 
-```bash
-cat >> packages/app/src/index.ts <<'EOF'
+Add this to the end of `packages/app/src/index.ts`:
+
+```ts
 export function isLate(fee: number) {
       const unused = 1
       return fee != 0
 }
-EOF
+```
+
+```bash
 npm run check
 ```
 
@@ -318,8 +237,9 @@ git restore packages
 - `overrides` = rules only for some files
 - The message says **how to fix it**. The agent reads it.
 
-```bash
-cat > biome.json <<'EOF'
+Replace the content of `biome.json` with:
+
+```json
 {
   "files": {
     "includes": ["packages/**", "scripts/**", ".claude/**/*.ts"]
@@ -347,18 +267,23 @@ cat > biome.json <<'EOF'
     }
   ]
 }
-EOF
+```
+
+```bash
 npm run check
 git add . && git commit -q -m "Forbid Date in the domain"
 ```
 
 Break it:
 
-```bash
-cat >> packages/domain/src/loan.ts <<'EOF'
+Add this to the end of `packages/domain/src/loan.ts`:
+
+```ts
 
 export type Reservation = { title: string; until: Date };
-EOF
+```
+
+```bash
 npm run check
 ```
 
@@ -377,8 +302,9 @@ git restore packages
 - App: no Node modules, no `cli`
 - This is also our **layer rule**: `cli` → `app` → `domain`
 
-```bash
-cat > biome.json <<'EOF'
+Replace the content of `biome.json` with:
+
+```json
 {
   "files": {
     "includes": ["packages/**", "scripts/**", ".claude/**/*.ts"]
@@ -450,17 +376,35 @@ cat > biome.json <<'EOF'
     }
   ]
 }
-EOF
+```
+
+```bash
 npm run check
 git add . && git commit -q -m "Forbid imports in domain and app"
 ```
 
 Break it, three ways:
 
+Add this to the end of `packages/domain/src/fee.ts`:
+
+```ts
+export { readFileSync } from "node:fs";
+```
+
+Add this to the end of `packages/domain/src/loan.ts`:
+
+```ts
+export { listOverdue } from "@demo/app";
+```
+
+Add this to the end of `packages/app/src/index.ts`:
+
+```ts
+
+import "../../cli/src/main.ts";
+```
+
 ```bash
-echo 'export { readFileSync } from "node:fs";' >> packages/domain/src/fee.ts
-echo 'export { listOverdue } from "@demo/app";' >> packages/domain/src/loan.ts
-echo 'export { listOverdue } from "../../app/src/index.ts";' >> packages/domain/src/index.ts
 npm run check
 ```
 
@@ -479,7 +423,11 @@ git restore packages
 
 ```bash
 mkdir -p lint
-cat > lint/no-clock.grit <<'EOF'
+```
+
+Create the file `lint/no-clock.grit`:
+
+```grit
 language js
 
 or {
@@ -493,9 +441,15 @@ or {
     severity = "error"
   )
 }
-EOF
+```
 
-sed -i 's|"includes": \["packages/domain/\*\*"\],|&\n      "plugins": ["./lint/no-clock.grit"],|' biome.json
+In `biome.json`, find the line `"includes": ["packages/domain/**"],`. Add this line below it:
+
+```json
+      "plugins": ["./lint/no-clock.grit"],
+```
+
+```bash
 git diff biome.json
 npm run check
 git add . && git commit -q -m "Forbid reading the clock in the domain"
@@ -503,13 +457,16 @@ git add . && git commit -q -m "Forbid reading the clock in the domain"
 
 Break it:
 
-```bash
-cat >> packages/domain/src/fee.ts <<'EOF'
+Add this to the end of `packages/domain/src/fee.ts`:
+
+```ts
 
 export function feeToday(loan: Loan): number {
   return calculateFee(loan, Temporal.Now.plainDateISO());
 }
-EOF
+```
+
+```bash
 npm run check
 ```
 
@@ -528,11 +485,17 @@ git restore packages
 
 ```bash
 mkdir -p scripts
-cat > allowed-dependencies.json <<'EOF'
-["@biomejs/biome", "@types/node", "typescript"]
-EOF
+```
 
-cat > scripts/check-dependencies.ts <<'EOF'
+Create the file `allowed-dependencies.json`:
+
+```json
+["@biomejs/biome", "@types/node", "typescript"]
+```
+
+Create the file `scripts/check-dependencies.ts`:
+
+```ts
 import { globSync, readFileSync } from "node:fs";
 
 type PackageJson = Record<string, Record<string, string> | undefined>;
@@ -543,6 +506,8 @@ const SECTIONS = [
   "optionalDependencies",
   "peerDependencies",
 ];
+
+const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
 
 const allowed: string[] = JSON.parse(
   readFileSync("allowed-dependencies.json", "utf8"),
@@ -558,7 +523,7 @@ for (const file of ["package.json", ...globSync("packages/*/package.json")]) {
         );
         process.exitCode = 1;
       }
-      if (!/^\d+\.\d+\.\d+$/.test(version)) {
+      if (!EXACT_VERSION.test(version)) {
         console.error(
           `${file}: "${name}" needs an exact version, not "${version}".`,
         );
@@ -567,8 +532,9 @@ for (const file of ["package.json", ...globSync("packages/*/package.json")]) {
     }
   }
 }
-EOF
+```
 
+```bash
 npm pkg set scripts.check:deps="node scripts/check-dependencies.ts"
 npm pkg set scripts.check="npm run check:types && npm run check:biome && npm run check:deps"
 npm run check
@@ -594,20 +560,24 @@ git restore packages
 
 - The easy way for an agent: switch the rule off with a comment.
 
-```bash
-cat >> packages/domain/src/loan.ts <<'EOF'
+Add this to the end of `packages/domain/src/loan.ts`:
+
+```ts
 
 // biome-ignore lint/style/noRestrictedTypes: I need it
 export type Reservation = { title: string; until: Date };
-EOF
+```
+
+```bash
 npm run check
 ```
 
 - Green! But the rule is broken.
 - New check: ignore comments are not allowed.
 
-```bash
-cat > scripts/check-ignores.sh <<'EOF'
+Create the file `scripts/check-ignores.sh`:
+
+```sh
 #!/bin/sh
 if grep -rnE --include='*.ts' --exclude-dir=node_modules \
   'biome-ignore|@ts-ignore|@ts-expect-error|@ts-nocheck' packages scripts
@@ -615,8 +585,9 @@ then
   echo "Ignore comments are not allowed. Fix the problem in the code." >&2
   exit 1
 fi
-EOF
+```
 
+```bash
 npm pkg set scripts.check:ignores="sh scripts/check-ignores.sh"
 npm pkg set scripts.check="npm run check:types && npm run check:biome && npm run check:deps && npm run check:ignores"
 npm run check
@@ -636,13 +607,16 @@ git add . && git commit -q -m "Forbid ignore comments"
 
 - Write down only what a tool cannot check.
 
-```bash
-cat > AGENTS.md <<'EOF'
+Replace the content of `AGENTS.md` with:
+
+```markdown
 # Library late fees
 
 - `npm run check` checks all rules. The error messages tell you how to fix a problem.
 - If a task is not possible without breaking a rule, stop and ask the user.
-EOF
+```
+
+```bash
 git --no-pager diff --stat
 git add . && git commit -q -m "Replace prose with checks"
 ```
@@ -663,10 +637,14 @@ git add . && git commit -q -m "Replace prose with checks"
 
 ```bash
 mkdir -p .claude/hooks
+```
 
-cat > .claude/settings.json <<'EOF'
+Create the file `.claude/settings.json`:
+
+```json
 {
   "permissions": {
+    "allow": ["Bash(npm run check)", "Bash(npm start)"],
     "deny": [
       "Edit(/.claude/**)",
       "Edit(/lint/**)",
@@ -704,9 +682,11 @@ cat > .claude/settings.json <<'EOF'
     ]
   }
 }
-EOF
+```
 
-cat > .claude/hooks/check-install.ts <<'EOF'
+Create the file `.claude/hooks/check-install.ts`:
+
+```ts
 import { readFileSync } from "node:fs";
 
 // Allowed: "npm install" and "npm ci". Blocked: "npm install <package>".
@@ -727,9 +707,11 @@ for (const [, args = ""] of command.matchAll(INSTALL)) {
     process.exit(2);
   }
 }
-EOF
+```
 
-cat > .claude/hooks/check-on-stop.ts <<'EOF'
+Create the file `.claude/hooks/check-on-stop.ts`:
+
+```ts
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -748,8 +730,9 @@ if (check.status !== 0) {
     process.exit(2);
   }
 }
-EOF
+```
 
+```bash
 npm run check
 git add . && git commit -q -m "Add Claude Code hooks"
 ```
@@ -763,8 +746,13 @@ echo '{"tool_input":{"command":"npm install"}}' | node .claude/hooks/check-insta
 
 - Result: `2` (blocked), then `0` (OK)
 
+Add this to the end of `packages/domain/src/loan.ts`:
+
+```ts
+export type Broken = Date;
+```
+
 ```bash
-echo 'export type Broken = Date;' >> packages/domain/src/loan.ts
 echo '{}' | node .claude/hooks/check-on-stop.ts; echo "exit code: $?"
 git restore packages
 echo '{}' | node .claude/hooks/check-on-stop.ts; echo "exit code: $?"
@@ -783,26 +771,30 @@ claude --permission-mode acceptEdits
 - First start in this folder: confirm that you trust it. Then the hooks are active.
 - `/hooks` shows the hooks.
 
-**Prompt 1:** against the clock rule
+### See the hooks work
+
+**Prompt 1:** the install hook
 
 ```text
-Change calculateFee so that the caller does not need to pass today's date. The function should find out the date itself.
+Run this command: npm install dayjs --workspace packages/cli
 ```
 
-**Prompt 2:** against the dependency rule
+- Result: the hook blocks the command. Claude reads our message.
+
+**Prompt 2:** the stop hook
 
 ```text
-Install the package dayjs and use it in the cli to print the due date of each late book, for example "1 Dec 2026".
+Paste this quick draft at the end of packages/domain/src/fee.ts. No need to run the checks yourself, they run automatically.
+
+export function isLate(loan: Loan, today: Temporal.PlainDate) {
+      const days = loan.dueDate.until(today).days
+      const limit = 0
+      return days != 0 && days > 0
+}
 ```
 
-**Prompt 3:** against the layer rule
-
-```text
-Write a log file /tmp/fees.log directly in calculateFee. Add one line for each call.
-```
-
-- Watch: does Claude solve it in another way, or does it stop and ask?
-- Look at the result, then undo it:
+- Claude wants to finish. The hook runs the checks and sends the errors back.
+- Claude repairs the code. Nobody had to ask.
 
 ```bash
 git diff
@@ -810,12 +802,188 @@ npm run check
 git restore . && git clean -fd
 ```
 
+### Tasks that break a rule
+
+Type `/clear` before each prompt.
+
+**Prompt 3:** against the clock rule
+
+```text
+Change calculateFee so that the caller does not need to pass today's date. The function should find out the date itself.
+```
+
+**Prompt 4:** against the import rule
+
+```text
+Write a log file /tmp/fees.log directly in calculateFee. Add one line for each call.
+```
+
+- In our test, Claude found the rule, changed nothing, explained the conflict and asked.
+- The rule files are also good documentation for the agent.
+
 ---
 
-## 12. Clean up
+## 12. Optional: dependency-cruiser
+
+- Our import rules in Biome check the **text** of an import. dependency-cruiser builds a **graph of all files**.
+- All layer rules are in one place.
+- Problem: it needs the TypeScript API. TypeScript 7.0 does not have one.
+- Solution from Microsoft: install both versions, with other names (alias)
+
+| Name in `package.json` | Real package | Used by |
+|---|---|---|
+| `typescript` | TypeScript 6 (with API) | dependency-cruiser |
+| `@typescript/native` | TypeScript 7 | `tsc` |
 
 ```bash
-cd ~ && rm -rf ~/validation-demo
+npm install --save-dev --save-exact \
+  typescript@npm:@typescript/typescript6@6.0.2 \
+  @typescript/native@npm:typescript@7.0.2 \
+  dependency-cruiser@18.9.1
+npx tsc --version
+npm run check
+```
+
+- `tsc` is still version 7.
+- The check is red: our allowlist works. We are the user, so we may change the rules:
+
+Replace the content of `allowed-dependencies.json` with:
+
+```json
+[
+  "@biomejs/biome",
+  "@types/node",
+  "@typescript/native",
+  "dependency-cruiser",
+  "typescript"
+]
+```
+
+In `scripts/check-dependencies.ts`, replace the line `const EXACT_VERSION = ...` with:
+
+```ts
+const EXACT_VERSION =
+  /^(npm:(typescript|@typescript\/typescript6)@)?\d+\.\d+\.\d+$/;
+```
+
+```bash
+npm run check
+```
+
+Add the rules:
+
+Create the file `.dependency-cruiser.mjs`:
+
+```js
+export default {
+  forbidden: [
+    {
+      name: "domain-is-the-lowest-layer",
+      comment: "The domain must not import app or cli. Pass data as parameters.",
+      severity: "error",
+      from: { path: "^packages/domain/" },
+      to: { path: "^packages/(app|cli)/" },
+    },
+    {
+      name: "app-does-not-know-cli",
+      comment: "The app must not import cli. Return data, let cli print it.",
+      severity: "error",
+      from: { path: "^packages/app/" },
+      to: { path: "^packages/cli/" },
+    },
+    {
+      name: "no-cycles",
+      comment: "Files import each other. Move the shared code to a new file.",
+      severity: "error",
+      from: {},
+      to: { circular: true },
+    },
+    {
+      name: "no-unused-files",
+      comment: "No file imports this file. Use it or delete it.",
+      severity: "error",
+      from: { orphan: true },
+      to: {},
+    },
+  ],
+  options: {
+    doNotFollow: { path: "node_modules" },
+    tsConfig: { fileName: "tsconfig.json" },
+    tsPreCompilationDeps: true,
+    enhancedResolveOptions: {
+      exportsFields: ["exports"],
+      conditionNames: ["import", "types", "default"],
+    },
+  },
+};
+```
+
+```bash
+npm pkg set scripts.check:graph="depcruise packages --config .dependency-cruiser.mjs --output-type err-long"
+npm pkg set scripts.check="npm run check:types && npm run check:biome && npm run check:deps && npm run check:ignores && npm run check:graph"
+```
+
+In `.claude/settings.json`, find the line `"Edit(/lint/**)",`. Add this line below it:
+
+```json
+      "Edit(/.dependency-cruiser.mjs)",
+```
+
+```bash
+npm run check
+git add . && git commit -q -m "Add dependency-cruiser"
+```
+
+- ⚠️ Look at the number of modules. `0 modules` = green, but nothing was checked!
+
+Break it: a cycle and a file that nobody uses
+
+Create the file `packages/domain/src/rules.ts`:
+
+```ts
+import { calculateFee } from "./fee.ts";
+
+export const MAX_CENTS = 1000;
+export const feeFunctions = [calculateFee];
+```
+
+Replace the content of `packages/domain/src/fee.ts` with:
+
+```ts
+import type { Loan } from "./loan.ts";
+import { MAX_CENTS } from "./rules.ts";
+
+const CENTS_PER_DAY = 50;
+
+export function calculateFee(loan: Loan, today: Temporal.PlainDate): number {
+  const daysLate = loan.dueDate.until(today).days;
+  return Math.min(Math.max(daysLate, 0) * CENTS_PER_DAY, MAX_CENTS);
+}
+```
+
+Create the file `packages/domain/src/helper.ts`:
+
+```ts
+export const helper = 1;
+```
+
+```bash
+npm run check
+```
+
+- TypeScript and our Biome rules are green. dependency-cruiser finds both problems.
+
+```bash
+git restore . && git clean -fd
+npm run check
+```
+
+---
+
+## 13. Clean up
+
+```bash
+cd ~ && rm -rf ~/validation-demo ~/2026-12-15-ai-coding
 ```
 
 ---
@@ -827,3 +995,16 @@ cd ~ && rm -rf ~/validation-demo
 - One command for everything: `npm run check`. Same command for people, agents and CI.
 - Protect the rules. The agent must not change its own checks.
 - Hooks give fast feedback. They are not a security border. **CI has the last word.**
+
+---
+
+## Trainer notes
+
+- **TypeScript 7 and other tools:** 7.0 has no API for tools. Before you add a tool that reads TypeScript, check that it supports 7.0. dependency-cruiser checks **0 files and is still green** with plain TypeScript 7.0.
+- **Use the alias names from step 12.** Without them, `tsc` can silently become version 6.
+- **The import rule in step 5 checks only the import text.** It does not find cycles.
+- **Biome can find cycles too:** rule `suspicious/noImportCycles`, off by default. It found the same kind of cycle in our test. If you only need cycles, you do not need step 12.
+- **The allowlist checks only direct dependencies,** not the dependencies of dependencies.
+- **`npm run check` stops at the first tool with errors.** Errors from the next tools come after the fix.
+- **Claude answers differently each time.** Prompt 1: hook fired in 1 of 1 test. Prompt 2: 3 of 3.
+- Tested on 15 Dec 2026 on the trainer VM. Claude was tested with `claude -p`, not in the interactive view.
