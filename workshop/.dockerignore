@@ -1,0 +1,17 @@
+node_modules
+.next
+.env*
+.agents
+.claude
+.impeccable
+coverage
+playwright-report
+test-results
+docs
+spec
+e2e
+infra
+Dockerfile
+.dockerignore
+*.md
+*.tsbuildinfo

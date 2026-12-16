@@ -1,0 +1,82 @@
+name: Wichteln
+
+on:
+  push:
+    branches: [live-demo]
+    paths:
+      - workshop/**
+      - .github/workflows/wichteln.yml
+
+permissions:
+  contents: read
+
+# Never cancel a deployment halfway, queue the next one instead
+concurrency: wichteln-${{ github.ref }}
+
+defaults:
+  run:
+    working-directory: workshop
+
+env:
+  RESOURCE_GROUP: RG-Wichteln
+  REGISTRY: acrwichtelnryslgq
+  APP: wichteln-ryslgq
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: workshop/package-lock.json
+      - run: npm ci
+      - run: npm run qa
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE: acrwichtelnryslgq.azurecr.io/wichteln
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and push image
+        run: |
+          az acr login --name "$REGISTRY"
+          docker build --build-arg GIT_SHA="$GITHUB_SHA" -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .
+          docker push --all-tags "$IMAGE"
+
+      - name: Deploy to App Service
+        run: |
+          az webapp config set --resource-group "$RESOURCE_GROUP" --name "$APP" \
+            --linux-fx-version "DOCKER|$IMAGE:$GITHUB_SHA" --output none
+
+      - name: Wait until the new version answers
+        run: |
+          url="https://$(az webapp show --resource-group "$RESOURCE_GROUP" --name "$APP" --query defaultHostName --output tsv)"
+          for _ in $(seq 60); do
+            if [ "$(curl -fsS --max-time 10 "$url/version.txt")" = "$GITHUB_SHA" ]; then
+              curl -fsS --max-time 10 --output /dev/null "$url"
+              echo "Deployed: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::$url does not serve $GITHUB_SHA after 10 minutes"
+          exit 1
