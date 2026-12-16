@@ -18,6 +18,18 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
+## Quality Assurance
+
+```bash
+npm run qa      # check everything, changes no source files
+npm run qa:fix  # apply safe Biome fixes, then check
+```
+
+`qa` runs these steps and fails on any error or Biome warning:
+
+- `npm run lint`: Biome formatting, import order and lint rules
+- `npm run typecheck`: generates the Next.js route types, then runs the TypeScript compiler in strict mode
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
