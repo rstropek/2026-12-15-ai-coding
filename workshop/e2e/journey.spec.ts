@@ -76,6 +76,8 @@ test("preparation and first turn work with the keyboard", async ({ page }) => {
     await page.keyboard.press("Enter");
     await expect(button(page, `${name} entfernen`)).toBeVisible();
   }
+  // The app returns the focus to the name field one frame after adding a name.
+  await page.evaluate(() => new Promise(requestAnimationFrame));
   await button(page, "Jetzt auslosen").focus();
   await page.keyboard.press("Enter");
   await expect(title(page)).toHaveText("Gib das Handy an Oma");
