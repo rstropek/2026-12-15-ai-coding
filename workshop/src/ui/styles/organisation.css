@@ -1,0 +1,77 @@
+/* The organiser's desk: pale all over, so nobody mistakes it for a turn. */
+.organisation {
+  --focus: var(--color-ink);
+  background: var(--color-pale);
+  color: var(--color-ink);
+}
+.organisation .top {
+  --focus: #fff;
+  min-height: calc(64px + env(safe-area-inset-top));
+  padding-left: 8px;
+  color: #fff;
+}
+.organisation .link {
+  padding: 0 8px;
+}
+.organisation .link svg {
+  width: 20px;
+  height: 20px;
+}
+.organisation h1 {
+  padding: 24px 16px 4px;
+}
+.organisation section {
+  flex: none;
+  padding: 20px 16px 22px;
+  border-bottom: 1px solid var(--color-divider);
+}
+.organisation section:last-child {
+  border: 0;
+}
+.organisation section p {
+  max-width: 40ch;
+  margin-top: 4px;
+  color: var(--color-soft);
+}
+.organisation .button-secondary {
+  margin-top: 14px;
+}
+
+.reopen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.reopen button {
+  min-height: 48px;
+  max-width: 100%;
+  padding: 7px 16px;
+  font-size: 18px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.reopen button:hover {
+  filter: brightness(1.06);
+}
+
+.overview {
+  margin-top: 14px;
+}
+.overview li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--color-divider);
+}
+.overview .chip {
+  justify-self: start;
+}
+.overview small {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--color-soft);
+}

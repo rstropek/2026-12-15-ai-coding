@@ -1,46 +1,28 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Wichteln
 
-## Getting Started
+Eine Web-App zum Wichteln in der Familie. Ein Handy geht reihum, und jede Person packt darauf ein virtuelles Geschenk aus: So erfährt sie, wen sie beschenkt. Kein Login, keine E-Mails. Namen und Lose bleiben im Browser.
 
-First, run the development server:
+## Loslegen
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Die App läuft dann unter [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-## Quality Assurance
+## Qualität
 
 ```bash
-npm run qa      # check everything, changes no source files
-npm run qa:fix  # apply safe Biome fixes, then check
+npm run qa        # Lint, Typen und Unit-Tests mit Mindestabdeckung
+npm run qa:fix    # dasselbe, behebt vorher sichere Biome-Funde
+npm run test:e2e  # baut die App und spielt sie im Browser durch
 ```
 
-`qa` runs these steps and fails on any error or Biome warning:
+Für die E2E-Tests braucht es einmalig `npx playwright install chromium`.
 
-- `npm run lint`: Biome formatting, import order and lint rules
-- `npm run typecheck`: generates the Next.js route types, then runs the TypeScript compiler in strict mode
+## Wo steht was
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `spec/`: Spezifikation und Klick-Dummys
+- `PRODUCT.md`, `DESIGN.md`: worum es geht und wie es aussieht
+- `docs/`: Muster, Entscheidungen und Fallen, ein Dokument pro Thema

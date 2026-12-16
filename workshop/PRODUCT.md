@@ -12,7 +12,7 @@ web
 
 A family doing Wichteln (Secret Santa) together in one room, sharing one phone. The spec's examples range from "Kind" to "Oma".
 
-- **Organiser** (*Organisation*): enters all names, sets optional rules, starts the draw, and can open the overview at any time afterwards. Usually also takes part.
+- **Organiser** (_Organisation_): enters all names, sets optional rules, starts the draw, and can open the overview at any time afterwards. Usually also takes part.
 - **Participant**: receives the phone for a short turn, confirms who they are, unwraps a virtual gift, learns whom they give a present to, hides it, and passes the phone on. Does no setup.
 
 ## Product Purpose
@@ -38,7 +38,7 @@ The draw happens together in the room: one phone goes round and each person unwr
 
 - Everyone is in the same place. People who are absent are out of scope for version 1.
 - Minimum 3 people. Empty and duplicate names are rejected with a hint at the input field. Each person automatically gets a colourful Wichtel figure.
-- Rules: *Ausschluss* (two people do not draw each other) and *fixe Kombination* (A gives to B, in that direction only).
+- Rules: _Ausschluss_ (two people do not draw each other) and _fixe Kombination_ (A gives to B, in that direction only).
 - Each person gives to exactly one other person and receives from exactly one. Nobody draws themselves. The choice among all valid distributions is random.
 - Unsatisfiable rules block the draw and the app explains why. If only one distribution is possible, the app warns but does not block.
 - Reload, a locked screen or browser "Zurück" never reveals a draw. Reload and a locked screen always return to "Gib das Handy an …".
@@ -68,7 +68,8 @@ The draw happens together in the room: one phone goes round and each person unwr
 
 - `spec/2026-12-16-wichteln.md`: written specification with decisions, rejected alternatives and acceptance criteria.
 - `spec/2026-12-16-wichteln.html`: click dummy of every screen with sample rounds. The user calls it a first go that needs improvement: a starting point to better, not a binding reference for flow, copy or look.
-- The app itself is still the "Hello world" starter. There are no user tests, testimonials, usage figures or brand assets; do not invent any.
+- `spec/2026-12-16-wichteln-v2.html`: second click dummy, the design the app implements.
+- The app in `src/` covers version 1 of the specification. There are no user tests, testimonials, usage figures or brand assets; do not invent any.
 
 ## Product Principles
 

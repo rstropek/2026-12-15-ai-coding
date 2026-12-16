@@ -1,1 +1,87 @@
 @import "tailwindcss";
+@import "../ui/styles/frame.css" layer(components);
+@import "../ui/styles/controls.css" layer(components);
+@import "../ui/styles/setup.css" layer(components);
+@import "../ui/styles/glockenspiel.css" layer(components);
+@import "../ui/styles/turn.css" layer(components);
+@import "../ui/styles/done.css" layer(components);
+@import "../ui/styles/organisation.css" layer(components);
+@import "../ui/styles/motion.css";
+
+/* The tokens of DESIGN.md. "static", because TypeScript refers to them as well. */
+@theme static {
+  --color-frame: #1d2f9c;
+  --color-deep: #14206f;
+  --color-rail: #4a5fd6;
+  --color-pale: #e4eaff;
+  --color-ink: #0d1445;
+  --color-soft: #3b4478;
+  --color-mist: #cdd6ff;
+  --color-key: #ffc91f;
+  --color-key-hover: #ffdb66;
+  --color-key-disabled: #33429f;
+  --color-tone-c: #ff5a4a;
+  --color-tone-d: #ff9a2e;
+  --color-tone-e: #ffd338;
+  --color-tone-f: #a5dc55;
+  --color-tone-g: #2fc796;
+  --color-tone-a: #55c8ff;
+  --color-tone-h: #b78bff;
+  --color-alarm: #ff5a4a;
+  --color-alarm-deep: #c71f10;
+  --color-slot-line: #8d9df0;
+  --color-divider: #b9c4f2;
+  --color-segment-track: #c8d3ff;
+  --color-placeholder: #5a639a;
+
+  --font-sans:
+    var(--font-rubik-extended), var(--font-rubik), system-ui, sans-serif;
+  --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html {
+    height: 100%;
+    background: var(--color-deep);
+  }
+  body {
+    min-height: 100%;
+    font: 500 17px / 1.4 var(--font-sans);
+    color: var(--color-ink);
+  }
+  button {
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  h1,
+  h2 {
+    font-weight: 900;
+    line-height: 1.1;
+    text-wrap: balance;
+    word-spacing: 0.08em;
+  }
+  h1 {
+    font-size: 32px;
+    letter-spacing: -0.01em;
+  }
+  h2 {
+    font-size: 24px;
+  }
+  ::selection {
+    background: var(--color-key);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 3px solid var(--focus, var(--color-ink));
+    outline-offset: 3px;
+  }
+  /* Headings only take the focus to guide screen readers. */
+  h1:focus,
+  h2:focus {
+    outline: none;
+  }
+}

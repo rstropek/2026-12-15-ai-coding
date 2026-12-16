@@ -1,7 +1,5 @@
+import { WichtelnApp } from "@/ui/WichtelnApp";
+
 export default function Home() {
-  return (
-    <main>
-      <div>Hello world!</div>
-    </main>
-  );
+  return <WichtelnApp />;
 }

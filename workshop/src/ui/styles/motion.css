@@ -1,0 +1,176 @@
+/*
+ * Movements imitate the instrument: a strike, then a quick settling.
+ * Everything a beat triggers exists twice with different names, because a
+ * browser only restarts an animation when its name changes. See beatClass().
+ */
+@layer components {
+  .fresh {
+    animation: strike 0.5s var(--ease-settle);
+  }
+  .beat-odd .bar {
+    animation: strike 0.42s var(--ease-settle);
+  }
+  .beat-even .bar {
+    animation: strike-again 0.42s var(--ease-settle);
+  }
+  .mallet.beat-odd {
+    animation: mallet 0.24s ease-out;
+  }
+  .mallet.beat-even {
+    animation: mallet-again 0.24s ease-out;
+  }
+  .playing .player {
+    animation: dance 0.5s ease-in-out infinite alternate;
+  }
+  .playing .player.back {
+    animation-delay: -0.5s;
+  }
+  .playing .beat-odd .player {
+    animation: leap 0.45s var(--ease-settle);
+  }
+  .playing .beat-even .player {
+    animation: leap-again 0.45s var(--ease-settle);
+  }
+}
+
+@keyframes strike {
+  25% {
+    transform: translateY(7px) scaleX(0.98);
+    filter: brightness(1.25);
+  }
+  60% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes strike-again {
+  25% {
+    transform: translateY(7px) scaleX(0.98);
+    filter: brightness(1.25);
+  }
+  60% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes mallet {
+  0% {
+    transform: rotate(-24deg);
+  }
+  45% {
+    transform: translateY(16px);
+  }
+  100% {
+    transform: rotate(-12deg);
+  }
+}
+@keyframes mallet-again {
+  0% {
+    transform: rotate(-24deg);
+  }
+  45% {
+    transform: translateY(16px);
+  }
+  100% {
+    transform: rotate(-12deg);
+  }
+}
+@keyframes leap {
+  40% {
+    transform: translateY(-20px) scale(1.12);
+  }
+}
+@keyframes leap-again {
+  40% {
+    transform: translateY(-20px) scale(1.12);
+  }
+}
+@keyframes dance {
+  from {
+    transform: rotate(-6deg);
+  }
+  to {
+    transform: rotate(6deg) translateY(-8px);
+  }
+}
+@keyframes plate-in {
+  from {
+    transform: translateY(36px) scale(0.94);
+  }
+}
+@keyframes nudge {
+  0%,
+  72%,
+  100% {
+    transform: none;
+  }
+  78% {
+    transform: rotate(-3deg);
+  }
+  84% {
+    transform: rotate(3deg);
+  }
+  92% {
+    transform: rotate(-1.5deg);
+  }
+}
+@keyframes untie {
+  to {
+    transform: scale(1.3, 0.1);
+    opacity: 0;
+  }
+}
+@keyframes lid-off {
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(-110px, -170px) rotate(-70deg);
+    opacity: 0;
+  }
+}
+@keyframes jump-out {
+  from {
+    transform: scale(0.9);
+  }
+  to {
+    transform: translateY(-98px) scale(1.75);
+  }
+}
+@keyframes note-out {
+  from {
+    transform: translate(120px, 170px) scale(0.2);
+  }
+  to {
+    transform: translate(var(--x), var(--y)) rotate(var(--angle));
+  }
+}
+@keyframes show {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(50%);
+  }
+}
+@keyframes fall {
+  to {
+    transform: translateY(calc(100cqh + 60px)) rotate(540deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore-start lint/complexity/noImportantStyles: has to win over every single animation */
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+    /* biome-ignore-end lint/complexity/noImportantStyles: end of the exception */
+  }
+  .confetti {
+    display: none;
+  }
+}

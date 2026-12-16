@@ -140,7 +140,7 @@ components:
 
 # Design System: Wichteln
 
-Source of truth: the click dummy `spec/2026-12-16-wichteln-v2.html`. The tokens live there for now, in its `:root`, its rules and its `COLORS` array; the Next.js app is still a starter and contains none of them. Token names that do not exist as custom properties in the dummy (the tones, surfaces and states) were assigned here. The dummy's side panel, "Wechseln" toolbar and phone bezel are a presentation harness and not part of this system.
+Source of truth: the click dummy `spec/2026-12-16-wichteln-v2.html` for the look, `src/app/globals.css` for the tokens in code. Styles live in `src/ui/styles`. The dummy's side panel, "Wechseln" toolbar and phone bezel are a presentation harness and not part of this system.
 
 ## Overview
 
@@ -208,7 +208,7 @@ Rounded corners and a very heavy black weight make names look like part of the t
 
 ### Hierarchy
 
-- **Display** (900, 34 to 92px, 1.02): the name on a turn plate. The token records the upper limit. The size is calculated from the longest word and also capped at 11% of the phone height. The fixed line "Pack dein Geschenk aus" uses the same role at up to 40px.
+- **Display** (900, 34 to 92px, 1.02): the name on a turn plate. The token records the upper limit. The size is calculated from the longest word and the phone width, and also capped at 11% of the phone height. The fixed line "Pack dein Geschenk aus" uses the same role at up to 40px.
 - **Headline** (900, 32px, 1.1): the question or statement of a screen. The closing screen uses 38px.
 - **Title** (900, 24px, 1.1): sections and confirmation questions.
 - **Name** (900, 19px, 1.15): a person in the name list.

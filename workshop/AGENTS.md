@@ -19,3 +19,9 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 ## Quality assurance
 
 Before finishing any code change, run `npm run qa` and fix everything it reports. `npm run qa:fix` applies the safe Biome fixes automatically.
+
+Unit tests with coverage are part of `npm run qa`. After changes to history, storage or layout also run `npm run test:e2e`.
+
+## Project notes
+
+`docs/` holds one German document per cross-cutting topic (architecture, secrecy, drawing lots, persistence, user interface, testing). Read the matching one before changing code in that area, see the table in `docs/README.md`. Record reasons and pitfalls there, not what the code already says.
