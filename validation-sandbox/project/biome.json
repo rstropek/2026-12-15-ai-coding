@@ -1,0 +1,72 @@
+{
+  "files": {
+    "includes": ["packages/**", "scripts/**", ".codex/**/*.ts"]
+  },
+  "formatter": { "indentStyle": "space" },
+  "linter": {
+    "rules": {
+      "style": { "useNodejsImportProtocol": "error" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/domain/**"],
+      "plugins": ["./lint/no-clock.grit"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedTypes": {
+              "level": "error",
+              "options": {
+                "types": {
+                  "Date": {
+                    "message": "Do not use Date in the domain. Use Temporal.PlainDate."
+                  }
+                }
+              }
+            },
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["node:*", "node:*/**"],
+                    "message": "No I/O in the domain. Do it in packages/cli and pass the data as a parameter."
+                  },
+                  {
+                    "group": ["@demo/*", "../../**"],
+                    "message": "The domain must not import other packages. Allowed: cli -> app -> domain."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/app/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["node:*", "node:*/**"],
+                    "message": "No I/O in the app. Do it in packages/cli and pass the data as a parameter."
+                  },
+                  {
+                    "group": ["@demo/cli", "../../**"],
+                    "message": "The app must not import cli. Allowed: cli -> app -> domain."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

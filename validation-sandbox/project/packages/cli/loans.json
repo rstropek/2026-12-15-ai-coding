@@ -1,0 +1,5 @@
+[
+  { "title": "Clean Code", "dueDate": "2026-12-01" },
+  { "title": "Refactoring", "dueDate": "2026-10-01" },
+  { "title": "Domain-Driven Design", "dueDate": "2099-01-01" }
+]
